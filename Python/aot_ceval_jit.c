@@ -4824,6 +4824,14 @@ void* jit_func(PyCodeObject* co, PyThreadState* tstate) {
             RefStatus ref_status[2];
             deferred_vs_pop2(Dst, arg2_idx, arg1_idx, ref_status);
             deferred_vs_convert_reg_to_stack(Dst);
+            // deferred_vs_pop2 fills ref_status in (arg2, arg1) order but
+            // emit_call_decref_args2 consumes it in (arg1, arg2) order.
+            // Swap so the borrowed exception class (arg2) is not decrefed
+            // as if owned; otherwise each except-block match leaks the raised
+            // class and over-decrefs the handler class.
+            RefStatus tmp_rs = ref_status[0];
+            ref_status[0] = ref_status[1];
+            ref_status[1] = tmp_rs;
             emit_call_decref_args2(Dst, JIT_HELPER_EXC_MATCH, arg1_idx, arg2_idx, ref_status);
             emit_cmp32_imm(Dst, res_idx, 0);
             emit_je_to_bytecode_n(Dst, oparg);
